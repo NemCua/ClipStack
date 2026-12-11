@@ -1,0 +1,6 @@
+# bản build, file cài, bộ nhớ đệm video
+build/
+dist/
+.cache/
+.DS_Store
+*.dmg
