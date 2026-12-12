@@ -830,19 +830,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.monitor.alarm.ringing { self.monitor.alarm.dismiss() } else { self.monitor.showTimer() }   // đang reo thì ⌃⌥H = tắt chuông
         }
         // Giờ còn lại hiện cạnh biểu tượng trên thanh menu
-        monitor.timer.onTick = { [weak self] text in
-            guard let b = self?.statusItem.button else { return }
-            if let text {
-                self?.statusItem.length = NSStatusItem.variableLength
-                b.imagePosition = .imageLeading
-                b.title = " " + text
-                b.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-            } else {
-                b.title = ""
-                b.imagePosition = .imageOnly
-                self?.statusItem.length = NSStatusItem.squareLength
-            }
-        }
+        monitor.timer.onTick = { [weak self] text in self?.statusTimer = text; self?.refreshStatusTitle() }
+        // Chữ đang gõ từ Clipboard 2 hiện cạnh biểu tượng
+        Clip2.shared.onWord = { [weak self] w in self?.statusWord = w; self?.refreshStatusTitle() }
 
         appLog("launch, trusted=\(AXIsProcessTrusted())")
         DockPreview.shared.start()
@@ -943,6 +933,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func openPermissions() { PermissionsWindow.shared.show() }
     @objc func openGuide() { GuideWindow.shared.show() }
+
+    private var statusTimer: String?
+    private var statusWord: String?
+    /// Chữ cạnh biểu tượng 📋: chữ đang gõ (Clipboard 2) · giờ còn lại (hẹn giờ)
+    private func refreshStatusTitle() {
+        guard let b = statusItem.button else { return }
+        var parts: [String] = []
+        if let w = statusWord { parts.append(w.isEmpty ? "⌨︎" : (w.count > 24 ? String(w.prefix(24)) + "…" : w)) }
+        if let t = statusTimer { parts.append(t) }
+        if parts.isEmpty {
+            b.title = ""; b.imagePosition = .imageOnly
+            statusItem.length = NSStatusItem.squareLength
+        } else {
+            statusItem.length = NSStatusItem.variableLength
+            b.imagePosition = .imageLeading
+            b.title = " " + parts.joined(separator: " · ")
+            b.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        }
+    }
 
     /// Mở lại app khi nó đang chạy (bấm đúp, Spotlight, Launchpad): app chỉ ở thanh menu, nên hiện cửa sổ Cách dùng
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

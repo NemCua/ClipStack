@@ -24,7 +24,12 @@ final class Clip2 {
     private(set) var typing = false
     private var chars: [Character] = []
     private var steps: [Clip2Step] = []
-    private var idx = 0
+    private var idx = 0 { didSet { showWord() } }
+    /// Chữ ứng với từng bước (để hiện trên thanh menu)
+    private var stepWord: [String] = []
+    private var shownWord: String?
+    /// Báo chữ đang gõ cho thanh menu (nil = tắt)
+    var onWord: ((String?) -> Void)?
     /// Vị trí trong chữ gốc ứng với số bước đã gõ
     private var pos: Int { idx == 0 ? 0 : steps[idx - 1].end }
     /// Tách dấu thanh (sắc, huyền, hỏi, ngã, nặng) thành một lần bấm riêng ở cuối chữ
@@ -78,7 +83,9 @@ final class Clip2 {
             HUD.shared.show("Cần quyền Trợ năng để gõ thay bạn", for: 2.5)
             PermissionsWindow.shared.show(); return
         }
-        chars = Array(text); steps = Clip2Step.plan(chars, splitTone: Self.splitTone); idx = 0
+        chars = Array(text); steps = Clip2Step.plan(chars, splitTone: Self.splitTone)
+        stepWord = Clip2Step.words(chars, steps)
+        idx = 0
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
         let cb: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
@@ -98,6 +105,7 @@ final class Clip2 {
         let abc = TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()
         if !CFEqual(cur, abc) { savedInput = cur; TISSelectInputSource(abc) }
         typing = true
+        showWord()
         badge.show(left: steps.count)
         appLog("clip2: bật gõ, \(chars.count) ký tự, \(steps.count) lần bấm")
     }
@@ -109,6 +117,7 @@ final class Clip2 {
         if let s = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) }
         if let t = tap { CGEvent.tapEnable(tap: t, enable: false); CFMachPortInvalidate(t) }
         tap = nil; source = nil
+        shownWord = nil; onWord?(nil)
         if let s = savedInput { TISSelectInputSource(s); savedInput = nil }
         badge.hide()
         if finished {
@@ -119,6 +128,14 @@ final class Clip2 {
             HUD.shared.show("Đã tắt · Clipboard 2 còn \(chars.count - pos) ký tự", for: 1.8)
         }
         appLog("clip2: tắt gõ, còn \(text.count) ký tự")
+    }
+
+    private func showWord() {
+        let w = typing && idx < stepWord.count ? stepWord[idx] : nil
+        guard w != shownWord else { return }
+        shownWord = w
+        let cb = onWord
+        if Thread.isMainThread { cb?(w) } else { DispatchQueue.main.async { cb?(w) } }
     }
 
     /// Phím đi thẳng như thường: mũi tên, Esc, F1–F20, Home/End/PgUp/PgDn, xoá xuôi
@@ -269,6 +286,27 @@ struct Clip2Step {
     }
     static func hasTone(_ c: Character) -> Bool {
         String(c).decomposedStringWithCanonicalMapping.unicodeScalars.contains { tones.contains($0.value) }
+    }
+
+    /// Chữ ứng với từng bước: bước trong một chữ → chữ đó; dấu cách / dấu câu → chữ kế tiếp
+    static func words(_ chars: [Character], _ steps: [Clip2Step]) -> [String] {
+        var wordAt = [String](repeating: "", count: chars.count)
+        var i = 0
+        while i < chars.count {
+            guard chars[i].isLetter || chars[i].isNumber else { i += 1; continue }
+            var j = i
+            while j < chars.count && (chars[j].isLetter || chars[j].isNumber) { j += 1 }
+            let w = String(chars[i..<j])
+            for k in i..<j { wordAt[k] = w }
+            i = j
+        }
+        var next = ""
+        var after = [String](repeating: "", count: chars.count)     // chữ đầu tiên từ vị trí k trở đi
+        for k in stride(from: chars.count - 1, through: 0, by: -1) { if !wordAt[k].isEmpty { next = wordAt[k] }; after[k] = next }
+        return steps.map { s in
+            let k = max(0, s.end - 1)
+            return k < chars.count ? (wordAt[k].isEmpty ? after[k] : wordAt[k]) : ""
+        }
     }
 
     /// "CHÚNG" → C, H, U, N, G, rồi một lần bấm bỏ dấu sắc (xoá "UNG", gõ "ÚNG")
