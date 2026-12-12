@@ -35,7 +35,10 @@ final class Clip2 {
         if typing { stop() }
         Selection.grab { [weak self] s in
             guard let self else { return }
-            guard let s, !s.isEmpty else { HUD.shared.show("Chưa bôi đen chữ nào để chép vào Clipboard 2"); return }
+            guard let s, !s.isEmpty else {
+                appLog("clip2: không lấy được chữ bôi đen trong \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+                HUD.shared.show("Chưa bôi đen chữ nào để chép vào Clipboard 2"); return
+            }
             self.full = s; self.text = s
             HUD.shared.show("Đã chép vào Clipboard 2 · \(s.count) ký tự")
             appLog("clip2: chép \(s.count) ký tự")
