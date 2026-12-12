@@ -41,7 +41,7 @@
 |---|---|
 | **⌘⇧V** | Lịch sử bộ nhớ tạm: ↑↓ chọn · ↩ dán · ⌘1–9 dán nhanh · ⌘P ghim · ⌘⌫ xóa · ⌘C hai lần = lưu kèm định dạng |
 | **⇧⌘C** | Chép chữ đang bôi đen vào **Clipboard 2** (riêng, không đụng clipboard của macOS) |
-| **⇧⌘X** | Bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự trong Clipboard 2 · **`** để tắt, phần chưa gõ được giữ lại |
+| **⇧⌘X** | Bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự trong Clipboard 2, mỗi dấu tiếng Việt một lần bấm như Telex (những = 7 lần) · thanh menu hiện cụm đang gõ · **`** để tắt, phần chưa gõ được giữ lại |
 | **⇧⌘T** | Dịch chữ đang bôi đen (Anh ↔ Việt, trên máy) |
 | **⇧⌘R** | Quét chữ trên màn hình (kéo chọn vùng → chép chữ) |
 | **⇧⌘H** | Bảng theo dõi CPU / RAM / pin / lịch âm / hẹn giờ |

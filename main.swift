@@ -989,7 +989,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "finderHover": ("Dừng chuột trên file để xem thông tin", { FinderTweaks.shared.hoverInfo }, { FinderTweaks.shared.hoverInfo = $0 }),
             "dock": ("Xem trước cửa sổ khi rê chuột lên Dock", { DockPreview.shared.enabled }, { DockPreview.shared.enabled = $0 }),
             "cmdTab": ("⌘Tab có ảnh xem trước cửa sổ", { WindowSwitcher.shared.enabled }, { WindowSwitcher.shared.enabled = $0 }),
-            "clip2tone": ("Tách dấu thanh thành một lần bấm riêng (CHÚNG = C H U N G + dấu sắc)",
+            "clip2tone": ("Tách dấu như gõ Telex: mỗi dấu một lần bấm (những = n h u n g + móc + ngã)",
                           { Clip2.splitTone }, { Clip2.splitTone = $0 }),
             "snippets": ("Bật gõ tắt", { [weak self] in self?.expander.enabled ?? true }, { [weak self] v in self?.expander.enabled = v }),
             "awakeScreen": ("Giữ cả màn hình sáng (không khoá máy)", { [weak self] in self?.keepAwake.keepDisplay ?? true },

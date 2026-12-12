@@ -277,31 +277,47 @@ struct Clip2Step {
     let end: Int          // vị trí trong chữ gốc sau bước này
 
     private static let tones: Set<UInt32> = [0x0301, 0x0300, 0x0309, 0x0303, 0x0323]   // sắc huyền hỏi ngã nặng
-
-    /// Bỏ dấu thanh, giữ mũ / móc / trăng (â ê ô ơ ư ă vẫn là một chữ)
-    static func stripTone(_ c: Character) -> Character {
-        let d = String(c).decomposedStringWithCanonicalMapping
-        let kept = String(String.UnicodeScalarView(d.unicodeScalars.filter { !tones.contains($0.value) }))
-        return Character(kept.precomposedStringWithCanonicalMapping)
-    }
-    static func hasTone(_ c: Character) -> Bool {
-        String(c).decomposedStringWithCanonicalMapping.unicodeScalars.contains { tones.contains($0.value) }
+    /// Loại dấu theo thứ tự gõ ở cuối chữ (như Telex): 0 đ (dd) · 1 mũ â ê ô (aa) · 2 trăng ă (aw) · 3 móc ơ ư (w) · 4 dấu thanh
+    private static func markClass(_ v: UInt32) -> Int? {
+        switch v { case 0x0302: return 1; case 0x0306: return 2; case 0x031B: return 3; default: return tones.contains(v) ? 4 : nil }
     }
 
-    /// Chữ ứng với từng bước: bước trong một chữ → chữ đó; dấu cách / dấu câu → chữ kế tiếp
+    /// Một chữ cái tách thành: phần gốc + các dấu (theo loại)
+    private struct Letter {
+        var base: [Unicode.Scalar] = []
+        var marks: [(Int, Unicode.Scalar)] = []
+        var stroke = false, upper = false          // đ / Đ
+        init(_ c: Character) {
+            if c == "đ" || c == "Đ" { stroke = true; upper = c == "Đ"; return }
+            for u in String(c).decomposedStringWithCanonicalMapping.unicodeScalars {
+                if let k = markClass(u.value) { marks.append((k, u)) } else { base.append(u) }
+            }
+        }
+        var classes: Set<Int> { Set(marks.map(\.0) + (stroke ? [0] : [])) }
+        /// Chữ khi đã gõ tới loại dấu `upTo` (-1 = chưa dấu nào)
+        func render(_ upTo: Int) -> String {
+            if stroke { return upTo >= 0 ? (upper ? "Đ" : "đ") : (upper ? "D" : "d") }
+            var v = String.UnicodeScalarView()
+            v.append(contentsOf: base)
+            for (k, u) in marks where k <= upTo { v.append(u) }
+            return String(v).precomposedStringWithCanonicalMapping
+        }
+    }
+
+    /// Cụm đang gõ ứng với từng bước: cả cụm liền nhau kèm dấu câu, vd "(chúng)," · dấu cách → cụm kế tiếp
     static func words(_ chars: [Character], _ steps: [Clip2Step]) -> [String] {
         var wordAt = [String](repeating: "", count: chars.count)
         var i = 0
         while i < chars.count {
-            guard chars[i].isLetter || chars[i].isNumber else { i += 1; continue }
+            guard !chars[i].isWhitespace else { i += 1; continue }
             var j = i
-            while j < chars.count && (chars[j].isLetter || chars[j].isNumber) { j += 1 }
+            while j < chars.count && !chars[j].isWhitespace { j += 1 }
             let w = String(chars[i..<j])
             for k in i..<j { wordAt[k] = w }
             i = j
         }
         var next = ""
-        var after = [String](repeating: "", count: chars.count)     // chữ đầu tiên từ vị trí k trở đi
+        var after = [String](repeating: "", count: chars.count)     // cụm đầu tiên từ vị trí k trở đi
         for k in stride(from: chars.count - 1, through: 0, by: -1) { if !wordAt[k].isEmpty { next = wordAt[k] }; after[k] = next }
         return steps.map { s in
             let k = max(0, s.end - 1)
@@ -309,7 +325,8 @@ struct Clip2Step {
         }
     }
 
-    /// "CHÚNG" → C, H, U, N, G, rồi một lần bấm bỏ dấu sắc (xoá "UNG", gõ "ÚNG")
+    /// Gõ như Telex, dấu nào cũng là một lần bấm riêng ở cuối chữ:
+    /// "CHÚNG" = C H U N G + sắc (6) · "những" = n h u n g + móc + ngã (7) · "được" = d u o c + đ + móc + nặng (7)
     static func plan(_ chars: [Character], splitTone: Bool) -> [Clip2Step] {
         var out: [Clip2Step] = []
         var i = 0
@@ -320,13 +337,15 @@ struct Clip2Step {
             }
             var j = i
             while j < chars.count && chars[j].isLetter { j += 1 }        // một chữ (từ i tới j)
-            let word = chars[i..<j]
-            if let t = word.firstIndex(where: hasTone) {
-                for k in i..<j { out.append(.init(text: String(stripTone(chars[k])), back: 0, end: k + 1)) }
-                // bước dấu không tiến thêm trong chữ gốc: dừng giữa chừng thì phần còn lại vẫn đủ chữ
-                out.append(.init(text: String(chars[t..<j]), back: j - t, end: j))
-            } else {
-                for k in i..<j { out.append(.init(text: String(chars[k]), back: 0, end: k + 1)) }
+            let letters = chars[i..<j].map(Letter.init)
+            var state = letters.map { $0.render(-1) }
+            for (n, s) in state.enumerated() { out.append(.init(text: s, back: 0, end: i + n + 1)) }
+            for k in letters.reduce(into: Set<Int>(), { $0.formUnion($1.classes) }).sorted() {
+                let next = letters.map { $0.render(k) }
+                guard let f = next.indices.first(where: { next[$0] != state[$0] }) else { continue }
+                // xoá từ chữ đầu tiên đổi tới cuối chữ rồi gõ lại có thêm dấu này
+                out.append(.init(text: next[f...].joined(), back: next.count - f, end: j))
+                state = next
             }
             i = j
         }
