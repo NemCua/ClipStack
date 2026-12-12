@@ -23,7 +23,16 @@ final class Clip2 {
 
     private(set) var typing = false
     private var chars: [Character] = []
-    private var pos = 0
+    private var steps: [Clip2Step] = []
+    private var idx = 0
+    /// Vị trí trong chữ gốc ứng với số bước đã gõ
+    private var pos: Int { idx == 0 ? 0 : steps[idx - 1].end }
+    /// Tách dấu thanh (sắc, huyền, hỏi, ngã, nặng) thành một lần bấm riêng ở cuối chữ
+    static var splitTone: Bool {
+        get { UserDefaults.standard.object(forKey: "clip2.splitTone") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "clip2.splitTone") }
+    }
+    private static let marker: Int64 = 0x434C5032   // đánh dấu phím do ClipStack gửi, để bộ lọc bỏ qua
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var savedInput: TISInputSource?
@@ -69,7 +78,7 @@ final class Clip2 {
             HUD.shared.show("Cần quyền Trợ năng để gõ thay bạn", for: 2.5)
             PermissionsWindow.shared.show(); return
         }
-        chars = Array(text); pos = 0
+        chars = Array(text); steps = Clip2Step.plan(chars, splitTone: Self.splitTone); idx = 0
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
         let cb: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
@@ -89,8 +98,8 @@ final class Clip2 {
         let abc = TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()
         if !CFEqual(cur, abc) { savedInput = cur; TISSelectInputSource(abc) }
         typing = true
-        badge.show(left: chars.count)
-        appLog("clip2: bật gõ, \(chars.count) ký tự")
+        badge.show(left: steps.count)
+        appLog("clip2: bật gõ, \(chars.count) ký tự, \(steps.count) lần bấm")
     }
 
     /// Tắt chế độ gõ; phần chưa gõ ở lại Clipboard 2
@@ -123,6 +132,7 @@ final class Clip2 {
             return pass
         }
         guard type == .keyDown, typing else { return pass }
+        if e.getIntegerValueField(.eventSourceUserData) == Self.marker { return pass }
         // phím tắt có ⌘ / ⌃ vẫn dùng bình thường (⌘S, ⌘Tab…)
         if !e.flags.intersection([.maskCommand, .maskControl]).isEmpty { return pass }
         let key = e.getIntegerValueField(.keyboardEventKeycode)
@@ -131,17 +141,33 @@ final class Clip2 {
             DispatchQueue.main.async { self.stop() }
             return nil
         }
-        guard pos < chars.count else { return nil }
-        let c = chars[pos]; pos += 1
-        // thay ký tự của phím vừa bấm bằng ký tự kế tiếp đã lưu
-        var u = Array((c == "\n" || c == "\r\n") ? "\r".utf16 : String(c).utf16)
-        e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
-        e.flags = e.flags.subtracting([.maskShift, .maskAlternate, .maskAlphaShift])
-        let left = chars.count - pos
+        guard idx < steps.count else { return nil }
+        let st = steps[idx]; idx += 1
+        let left = steps.count - idx
         if left == 0 { DispatchQueue.main.async { self.stop(finished: true) } }
         else { DispatchQueue.main.async { self.badge.update(left: left) } }
-        if pos % 25 == 0 { DispatchQueue.main.async { self.text = String(self.chars[self.pos...]) } }  // lỡ app tắt giữa chừng
-        return pass
+        if idx % 25 == 0 { DispatchQueue.main.async { self.text = String(self.chars[self.pos...]) } }  // lỡ app tắt giữa chừng
+        if st.back == 0 {
+            // thay ký tự của phím vừa bấm bằng chữ kế tiếp đã lưu
+            var u = Array(st.text.utf16)
+            e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
+            e.flags = e.flags.subtracting([.maskShift, .maskAlternate, .maskAlphaShift])
+            return pass
+        }
+        // bước bỏ dấu: xoá phần cuối chữ rồi gõ lại có dấu (như bộ gõ Telex)
+        let src = CGEventSource(stateID: .privateState)
+        func post(_ key: Int, _ text: String?) {
+            for down in [true, false] {
+                guard let k = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(key), keyDown: down) else { continue }
+                k.flags = []
+                k.setIntegerValueField(.eventSourceUserData, value: Self.marker)
+                if let text { var u = Array(text.utf16); k.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u) }
+                k.post(tap: .cgSessionEventTap)
+            }
+        }
+        for _ in 0..<st.back { post(kVK_Delete, nil) }
+        post(kVK_ANSI_A, st.text)
+        return nil
     }
 }
 
@@ -156,7 +182,7 @@ final class Clip2Badge {
         var body: some View {
             HStack(spacing: 10) {
                 Image(systemName: "keyboard.badge.ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.orange)
-                Text("Đang gõ từ Clipboard 2 · còn \(left) ký tự").font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                Text("Đang gõ từ Clipboard 2 · còn \(left) lần bấm").font(.system(size: 13, weight: .semibold)).monospacedDigit()
                 Text("` để tắt").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Capsule().fill(Color.primary.opacity(0.1)))
@@ -223,4 +249,49 @@ final class Clip2Submenu: NSMenu, NSMenuDelegate {
     @objc private func copySel() { Clip2.shared.copySelection() }
     @objc private func toggle() { Clip2.shared.toggleTyping() }
     @objc private func clearAll() { Clip2.shared.clear() }
+}
+
+// MARK: - Các lần bấm
+
+/// Một lần bấm phím trong chế độ gõ: xoá `back` ký tự rồi gõ `text`
+struct Clip2Step {
+    let text: String
+    let back: Int
+    let end: Int          // vị trí trong chữ gốc sau bước này
+
+    private static let tones: Set<UInt32> = [0x0301, 0x0300, 0x0309, 0x0303, 0x0323]   // sắc huyền hỏi ngã nặng
+
+    /// Bỏ dấu thanh, giữ mũ / móc / trăng (â ê ô ơ ư ă vẫn là một chữ)
+    static func stripTone(_ c: Character) -> Character {
+        let d = String(c).decomposedStringWithCanonicalMapping
+        let kept = String(String.UnicodeScalarView(d.unicodeScalars.filter { !tones.contains($0.value) }))
+        return Character(kept.precomposedStringWithCanonicalMapping)
+    }
+    static func hasTone(_ c: Character) -> Bool {
+        String(c).decomposedStringWithCanonicalMapping.unicodeScalars.contains { tones.contains($0.value) }
+    }
+
+    /// "CHÚNG" → C, H, U, N, G, rồi một lần bấm bỏ dấu sắc (xoá "UNG", gõ "ÚNG")
+    static func plan(_ chars: [Character], splitTone: Bool) -> [Clip2Step] {
+        var out: [Clip2Step] = []
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            guard splitTone, c.isLetter else {
+                out.append(.init(text: (c == "\n" || c == "\r\n") ? "\r" : String(c), back: 0, end: i + 1)); i += 1; continue
+            }
+            var j = i
+            while j < chars.count && chars[j].isLetter { j += 1 }        // một chữ (từ i tới j)
+            let word = chars[i..<j]
+            if let t = word.firstIndex(where: hasTone) {
+                for k in i..<j { out.append(.init(text: String(stripTone(chars[k])), back: 0, end: k + 1)) }
+                // bước dấu không tiến thêm trong chữ gốc: dừng giữa chừng thì phần còn lại vẫn đủ chữ
+                out.append(.init(text: String(chars[t..<j]), back: j - t, end: j))
+            } else {
+                for k in i..<j { out.append(.init(text: String(chars[k]), back: 0, end: k + 1)) }
+            }
+            i = j
+        }
+        return out
+    }
 }

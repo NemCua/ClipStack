@@ -51,6 +51,7 @@ let guideItems: [GuideItem] = [
           tips: tips([("{key}", "Bật / tắt chế độ gõ. Đang bật thì có nhãn cam ở đầu màn hình, đếm số ký tự còn lại"),
                       ("`", "Tắt chế độ gõ, bàn phím gõ lại như thường. Phần chưa gõ giữ lại, lần sau bật tiếp từ đó"),
                       ("Gõ hết", "Tự tắt, Clipboard 2 nạp lại nguyên bản để gõ lại từ đầu"),
+                      ("Dấu thanh", "Bật sẵn: dấu sắc / huyền / hỏi / ngã / nặng là một lần bấm riêng ở cuối chữ, như gõ Telex. CHÚNG = C, H, U, N, G, dấu sắc (6 lần). Â Ê Ô Ơ Ư Ă Đ vẫn là một chữ"),
                       ("Phím ⌘ / ⌃", "Vẫn dùng bình thường (⌘S, ⌘Tab…). Mũi tên, Esc, F1–F12 cũng đi thẳng"),
                       ("Bộ gõ tiếng Việt", "Tự chuyển tạm sang bàn phím ABC cho chữ ra đúng, tắt thì trả lại"),
                       ("Cần quyền", "Trợ năng")])),
@@ -433,6 +434,7 @@ let guideSettings: [String: [String]] = [
     "snippets": ["snippets", "snippetList"],
     "awake": ["awakeScreen", "awake"],
     "setup": ["login"],
+    "clip2type": ["clip2tone"],
 ]
 
 struct GuideActions: View {
