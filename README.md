@@ -40,6 +40,8 @@
 | Phím | Việc |
 |---|---|
 | **⌘⇧V** | Lịch sử bộ nhớ tạm: ↑↓ chọn · ↩ dán · ⌘1–9 dán nhanh · ⌘P ghim · ⌘⌫ xóa · ⌘C hai lần = lưu kèm định dạng |
+| **⇧⌘C** | Chép chữ đang bôi đen vào **Clipboard 2** (riêng, không đụng clipboard của macOS) |
+| **⇧⌘X** | Bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự trong Clipboard 2 · **`** để tắt, phần chưa gõ được giữ lại |
 | **⇧⌘T** | Dịch chữ đang bôi đen (Anh ↔ Việt, trên máy) |
 | **⇧⌘R** | Quét chữ trên màn hình (kéo chọn vùng → chép chữ) |
 | **⇧⌘H** | Bảng theo dõi CPU / RAM / pin / lịch âm / hẹn giờ |
@@ -128,6 +130,7 @@ DEVELOPER_ID="Developer ID Application: Tên Bạn (TEAMID)" NOTARY_PROFILE=clip
 | `Translate.swift`, `OCR.swift`, `QR.swift` | dịch, quét chữ, mã QR |
 | `DockPreview.swift`, `Switcher.swift` | xem trước cửa sổ Dock, ⌘Tab |
 | `GLTF.swift`, `FBX.swift`, `Viewer3D.swift`, `*Extension.swift` | xem trước 3D, Quick Look |
+| `Clip2.swift` | Clipboard 2 và chế độ gõ ra từng ký tự |
 | `Shortcuts.swift` | bảng phím tắt: mặc định, đổi, lưu, chữ trong menu tự cập nhật |
 | `Guide.swift` | cửa sổ Cách dùng: video, giải thích, ô đổi phím |
 | `tools/make-icon.swift` | vẽ logo → `assets/logo.png`, `assets/AppIcon.icns` |

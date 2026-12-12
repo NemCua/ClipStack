@@ -761,6 +761,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         stopAlarmItem = menu.addItem(withTitle: "🔕 Tắt chuông hẹn giờ", action: #selector(stopAlarm), keyEquivalent: "")
         Shortcuts.tag(menu.addItem(withTitle: "Mở lịch sử", action: #selector(openPanel), keyEquivalent: ""), "history")
+        menu.addItem(withTitle: "Clipboard 2", action: nil, keyEquivalent: "").submenu = Clip2Submenu()
         awakeItem = menu.addItem(withTitle: "Giữ máy thức", action: nil, keyEquivalent: "")
         awakeItem.submenu = KeepAwakeSubmenu(awake: keepAwake)
         let driveItem = menu.addItem(withTitle: "Ổ cắm ngoài · Eject", action: nil, keyEquivalent: "")
@@ -808,6 +809,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Shortcuts.bind("history") { [weak self] in self?.panel.toggle() }
         Shortcuts.bind("quit") { [weak self] in self?.quitGuard.pressed() }
+        Shortcuts.bind("clip2copy") { Clip2.shared.copySelection() }
+        Shortcuts.bind("clip2type") { Clip2.shared.toggleTyping() }
         Shortcuts.bind("translate") { [weak self] in self?.translator.translateSelection() }
         Shortcuts.bind("qr") { [weak self] in self?.qr.scan() }
         OCRController.onTranslate = { [weak self] in self?.translator.show($0) }
@@ -950,6 +953,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func registerGuideHooks() {
         GuideHooks.open = [
             "history": [("Mở lịch sử", "list.clipboard", { [weak self] in self?.panel.show() })],
+            "clip2type": [("Bật chế độ gõ", "keyboard", { Clip2.shared.start() }),
+                          ("Xoá Clipboard 2", "trash", { Clip2.shared.clear() })],
             "translate": [("Mở hộp dịch", "character.bubble", { [weak self] in self?.translator.show("") })],
             "ocr": [("Quét chữ ngay", "text.viewfinder", { [weak self] in self?.ocr.start() })],
             "qr": [("Quét QR", "qrcode.viewfinder", { [weak self] in self?.qr.scan() }),

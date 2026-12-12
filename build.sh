@@ -8,7 +8,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 swiftc -O -swift-version 5 -target arm64-apple-macos15.0 \
   -o "$APP/Contents/MacOS/ClipStack" main.swift Monitor.swift OCR.swift Alerts.swift Spaces.swift KeepAwake.swift Notes.swift Tools.swift Translate.swift QR.swift Snippets.swift \
-  Meshopt.swift GLTF.swift FBX.swift Viewer3D.swift OpenFiles.swift Timer.swift CalendarView.swift Battery.swift Share.swift PDFEditor.swift DocConvert.swift TaskProgress.swift Archive.swift DriveEject.swift MoveToDrive.swift Permissions.swift Shortcuts.swift Guide.swift NewFile.swift DockPreview.swift Switcher.swift AppMemory.swift FinderTweaks.swift
+  Meshopt.swift GLTF.swift FBX.swift Viewer3D.swift OpenFiles.swift Timer.swift CalendarView.swift Battery.swift Share.swift PDFEditor.swift DocConvert.swift TaskProgress.swift Archive.swift DriveEject.swift MoveToDrive.swift Permissions.swift Shortcuts.swift Guide.swift Clip2.swift NewFile.swift DockPreview.swift Switcher.swift AppMemory.swift FinderTweaks.swift
 
 # Tiện ích Quick Look (phím cách trong Finder): glb/gltf, font web, file code lạ
 EXT="$APP/Contents/PlugIns/ClipStackPreview.appex"

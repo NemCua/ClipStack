@@ -1,0 +1,223 @@
+// Clipboard 2: một clipboard riêng, không đụng tới clipboard của macOS
+//   ⇧⌘C  chép chữ đang bôi đen vào Clipboard 2 (clipboard thường giữ nguyên)
+//   ⇧⌘X  bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự đã lưu
+//   `    tắt chế độ gõ, phần chưa gõ được giữ lại trong Clipboard 2
+import AppKit
+import SwiftUI
+import Carbon.HIToolbox
+
+final class Clip2 {
+    static let shared = Clip2()
+
+    private let d = UserDefaults.standard
+    /// Phần chữ còn chờ gõ
+    private(set) var text: String {
+        get { d.string(forKey: "clip2.text") ?? "" }
+        set { d.set(newValue, forKey: "clip2.text") }
+    }
+    /// Bản đầy đủ lúc chép (gõ hết thì nạp lại bản này)
+    private var full: String {
+        get { d.string(forKey: "clip2.full") ?? "" }
+        set { d.set(newValue, forKey: "clip2.full") }
+    }
+
+    private(set) var typing = false
+    private var chars: [Character] = []
+    private var pos = 0
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var savedInput: TISInputSource?
+    private let badge = Clip2Badge()
+
+    // MARK: chép
+
+    func copySelection() {
+        if typing { stop() }
+        Selection.grab { [weak self] s in
+            guard let self else { return }
+            guard let s, !s.isEmpty else { HUD.shared.show("Chưa bôi đen chữ nào để chép vào Clipboard 2"); return }
+            self.full = s; self.text = s
+            HUD.shared.show("Đã chép vào Clipboard 2 · \(s.count) ký tự")
+            appLog("clip2: chép \(s.count) ký tự")
+        }
+    }
+
+    func clear() {
+        if typing { stop() }
+        text = ""; full = ""
+        HUD.shared.show("Đã xoá Clipboard 2")
+    }
+
+    /// Đoạn đầu để hiện trong menu
+    var preview: String {
+        let t = text.replacingOccurrences(of: "\n", with: " ⏎ ")
+        return t.isEmpty ? "(trống)" : (t.count > 40 ? String(t.prefix(40)) + "…" : t)
+    }
+
+    // MARK: chế độ gõ
+
+    func toggleTyping() { typing ? stop() : start() }
+
+    func start() {
+        guard !typing else { return }
+        if text.isEmpty, !full.isEmpty { text = full }
+        guard !text.isEmpty else { HUD.shared.show("Clipboard 2 đang trống · bôi đen chữ rồi nhấn \(Shortcuts.label("clip2copy"))"); return }
+        guard AXIsProcessTrusted() else {
+            HUD.shared.show("Cần quyền Trợ năng để gõ thay bạn", for: 2.5)
+            PermissionsWindow.shared.show(); return
+        }
+        chars = Array(text); pos = 0
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let cb: CGEventTapCallBack = { _, type, event, refcon in
+            guard let refcon else { return Unmanaged.passUnretained(event) }
+            return Unmanaged<Clip2>.fromOpaque(refcon).takeUnretainedValue().handle(type, event)
+        }
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                        eventsOfInterest: mask, callback: cb,
+                                        userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+            HUD.shared.show("Không bật được chế độ gõ (thiếu quyền Trợ năng?)"); return
+        }
+        tap = t
+        source = CFMachPortCreateRunLoopSource(nil, t, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true)
+        // Bộ gõ tiếng Việt (Telex…) sẽ biến chữ gõ ra: tạm chuyển sang bàn phím ABC, tắt thì trả lại
+        let cur = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        let abc = TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()
+        if !CFEqual(cur, abc) { savedInput = cur; TISSelectInputSource(abc) }
+        typing = true
+        badge.show(left: chars.count)
+        appLog("clip2: bật gõ, \(chars.count) ký tự")
+    }
+
+    /// Tắt chế độ gõ; phần chưa gõ ở lại Clipboard 2
+    func stop(finished: Bool = false) {
+        guard typing else { return }
+        typing = false
+        if let s = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) }
+        if let t = tap { CGEvent.tapEnable(tap: t, enable: false); CFMachPortInvalidate(t) }
+        tap = nil; source = nil
+        if let s = savedInput { TISSelectInputSource(s); savedInput = nil }
+        badge.hide()
+        if finished {
+            text = full
+            HUD.shared.show("Đã gõ hết Clipboard 2 · nhấn \(Shortcuts.label("clip2type")) để gõ lại từ đầu", for: 2.5)
+        } else {
+            text = String(chars[pos...])
+            HUD.shared.show("Đã tắt · Clipboard 2 còn \(chars.count - pos) ký tự", for: 1.8)
+        }
+        appLog("clip2: tắt gõ, còn \(text.count) ký tự")
+    }
+
+    /// Phím đi thẳng như thường: mũi tên, Esc, F1–F20, Home/End/PgUp/PgDn, xoá xuôi
+    private static let passKeys: Set<Int64> = [123, 124, 125, 126, 53, 115, 119, 116, 121, 117, 114,
+                                                122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+
+    private func handle(_ type: CGEventType, _ e: CGEvent) -> Unmanaged<CGEvent>? {
+        let pass = Unmanaged.passUnretained(e)
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
+            return pass
+        }
+        guard type == .keyDown, typing else { return pass }
+        // phím tắt có ⌘ / ⌃ vẫn dùng bình thường (⌘S, ⌘Tab…)
+        if !e.flags.intersection([.maskCommand, .maskControl]).isEmpty { return pass }
+        let key = e.getIntegerValueField(.keyboardEventKeycode)
+        if Self.passKeys.contains(key) { return pass }
+        if key == Int64(kVK_ANSI_Grave) {                       // ` : tắt
+            DispatchQueue.main.async { self.stop() }
+            return nil
+        }
+        guard pos < chars.count else { return nil }
+        let c = chars[pos]; pos += 1
+        // thay ký tự của phím vừa bấm bằng ký tự kế tiếp đã lưu
+        var u = Array((c == "\n" || c == "\r\n") ? "\r".utf16 : String(c).utf16)
+        e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
+        e.flags = e.flags.subtracting([.maskShift, .maskAlternate, .maskAlphaShift])
+        let left = chars.count - pos
+        if left == 0 { DispatchQueue.main.async { self.stop(finished: true) } }
+        else { DispatchQueue.main.async { self.badge.update(left: left) } }
+        if pos % 25 == 0 { DispatchQueue.main.async { self.text = String(self.chars[self.pos...]) } }  // lỡ app tắt giữa chừng
+        return pass
+    }
+}
+
+// MARK: - Nhãn nổi khi đang gõ
+
+final class Clip2Badge {
+    private var panel: NSPanel?
+    private var host: NSHostingView<Label>?
+
+    struct Label: View {
+        var left: Int
+        var body: some View {
+            HStack(spacing: 10) {
+                Image(systemName: "keyboard.badge.ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.orange)
+                Text("Đang gõ từ Clipboard 2 · còn \(left) ký tự").font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                Text("` để tắt").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.primary.opacity(0.1)))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .background(VisualEffect())
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(Color.orange.opacity(0.6), lineWidth: 1.5))
+            .fixedSize()
+        }
+    }
+
+    func show(left: Int) {
+        if panel == nil {
+            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
+            p.level = .statusBar; p.ignoresMouseEvents = true
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            let h = NSHostingView(rootView: Label(left: left))
+            p.contentView = h
+            panel = p; host = h
+        }
+        update(left: left)
+        panel?.orderFrontRegardless()
+    }
+
+    func update(left: Int) {
+        guard let p = panel, let h = host else { return }
+        h.rootView = Label(left: left)
+        let size = h.fittingSize
+        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        if let f = screen?.visibleFrame {
+            p.setFrame(NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height - 10, width: size.width, height: size.height), display: true)
+        }
+    }
+
+    func hide() { panel?.orderOut(nil) }
+}
+
+// MARK: - Menu 📋 → Clipboard 2
+
+final class Clip2Submenu: NSMenu, NSMenuDelegate {
+    private let previewItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let typeItem: NSMenuItem
+
+    init() {
+        typeItem = NSMenuItem(title: "Bật chế độ gõ từ Clipboard 2", action: #selector(Clip2Submenu.toggle), keyEquivalent: "")
+        super.init(title: "Clipboard 2")
+        delegate = self
+        previewItem.isEnabled = false
+        addItem(previewItem)
+        addItem(.separator())
+        let c = addItem(withTitle: "Chép chữ đang bôi đen", action: #selector(copySel), keyEquivalent: "")
+        c.target = self; Shortcuts.tag(c, "clip2copy")
+        typeItem.target = self; addItem(typeItem); Shortcuts.tag(typeItem, "clip2type")
+        addItem(withTitle: "Xoá Clipboard 2", action: #selector(clearAll), keyEquivalent: "").target = self
+    }
+    required init(coder: NSCoder) { fatalError() }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        previewItem.title = "Đang lưu: " + Clip2.shared.preview
+        typeItem.state = Clip2.shared.typing ? .on : .off
+    }
+    @objc private func copySel() { Clip2.shared.copySelection() }
+    @objc private func toggle() { Clip2.shared.toggleTyping() }
+    @objc private func clearAll() { Clip2.shared.clear() }
+}
