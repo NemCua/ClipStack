@@ -1,6 +1,6 @@
 // Clipboard 2: một clipboard riêng, không đụng tới clipboard của macOS
 //   ⇧⌘C  chép chữ đang bôi đen vào Clipboard 2 (clipboard thường giữ nguyên)
-//   ⇧⌘X  bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự đã lưu
+//   ⇧⌘L  bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự đã lưu
 //   `    tắt chế độ gõ, phần chưa gõ được giữ lại trong Clipboard 2
 import AppKit
 import SwiftUI
@@ -73,7 +73,7 @@ final class Clip2 {
 
     func toggleTyping() { typing ? stop() : start() }
 
-    /// Gõ lại từ đầu bản đầy đủ (⇧⌘X thì gõ tiếp từ chỗ đã dừng)
+    /// Gõ lại từ đầu bản đầy đủ (⇧⌘L thì gõ tiếp từ chỗ đã dừng)
     func restart() {
         if typing { stop() }
         guard !full.isEmpty else { start(); return }

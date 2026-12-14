@@ -54,8 +54,8 @@ enum Shortcuts {
     static let all: [ShortcutDef] = [
         .init(name: "history", id: 1, title: "Lịch sử đã chép", def: Combo(key: kVK_ANSI_V, mods: cmdKey | shiftKey, char: "V")),
         .init(name: "clip2copy", id: 12, title: "Chép vào Clipboard 2", def: Combo(key: kVK_ANSI_C, mods: cmdKey | shiftKey, char: "C")),
-        .init(name: "clip2type", id: 13, title: "Gõ ra từ Clipboard 2 (tiếp từ chỗ dừng)", def: Combo(key: kVK_ANSI_X, mods: cmdKey | shiftKey, char: "X")),
-        .init(name: "clip2restart", id: 14, title: "Gõ lại Clipboard 2 từ đầu", def: Combo(key: kVK_ANSI_O, mods: cmdKey | optionKey, char: "O")),
+        .init(name: "clip2type", id: 13, title: "Gõ ra từ Clipboard 2 (tiếp từ chỗ dừng)", def: Combo(key: kVK_ANSI_L, mods: cmdKey | shiftKey, char: "L")),
+        .init(name: "clip2restart", id: 14, title: "Gõ lại Clipboard 2 từ đầu", def: Combo(key: kVK_ANSI_L, mods: cmdKey, char: "L")),
         .init(name: "translate", id: 7, title: "Dịch chữ đang bôi đen", def: Combo(key: kVK_ANSI_T, mods: cmdKey | shiftKey, char: "T")),
         .init(name: "ocr", id: 3, title: "Quét chữ trên màn hình", def: Combo(key: kVK_ANSI_R, mods: cmdKey | shiftKey, char: "R")),
         .init(name: "qr", id: 8, title: "Quét mã QR trên màn hình", def: Combo(key: kVK_ANSI_Q, mods: controlKey | optionKey, char: "Q")),
@@ -106,7 +106,8 @@ enum Shortcuts {
         guard let d = def(name), d.editable else { return "Phím này không đổi được" }
         if let c {
             if c.mods & (cmdKey | optionKey | controlKey) == 0 { return "Cần có ít nhất ⌘, ⌥ hoặc ⌃" }
-            if c.mods == cmdKey { return "⌘ + một phím thường trùng phím của các app (⌘C, ⌘V…). Thêm ⇧, ⌥ hoặc ⌃" }
+            let isDef = d.def.key == c.key && d.def.mods == c.mods
+            if c.mods == cmdKey && !isDef { return "⌘ + một phím thường trùng phím của các app (⌘C, ⌘V…). Thêm ⇧, ⌥ hoặc ⌃" }
             if let o = owner(of: c, except: name) { return "\(c.label) đang dùng cho «\(o.title)»" }
         }
         let ud = UserDefaults.standard
