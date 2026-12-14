@@ -811,6 +811,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Shortcuts.bind("quit") { [weak self] in self?.quitGuard.pressed() }
         Shortcuts.bind("clip2copy") { Clip2.shared.copySelection() }
         Shortcuts.bind("clip2type") { Clip2.shared.toggleTyping() }
+        Shortcuts.bind("clip2restart") { Clip2.shared.restart() }
         Shortcuts.bind("translate") { [weak self] in self?.translator.translateSelection() }
         Shortcuts.bind("qr") { [weak self] in self?.qr.scan() }
         OCRController.onTranslate = { [weak self] in self?.translator.show($0) }
@@ -963,7 +964,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         GuideHooks.open = [
             "history": [("Mở lịch sử", "list.clipboard", { [weak self] in self?.panel.show() })],
             "clip2type": [("Bật chế độ gõ", "keyboard", { Clip2.shared.start() }),
+                          ("Gõ lại từ đầu", "arrow.counterclockwise", { Clip2.shared.restart() }),
                           ("Xoá Clipboard 2", "trash", { Clip2.shared.clear() })],
+            "clip2restart": [("Gõ lại từ đầu", "arrow.counterclockwise", { Clip2.shared.restart() })],
             "translate": [("Mở hộp dịch", "character.bubble", { [weak self] in self?.translator.show("") })],
             "ocr": [("Quét chữ ngay", "text.viewfinder", { [weak self] in self?.ocr.start() })],
             "qr": [("Quét QR", "qrcode.viewfinder", { [weak self] in self?.qr.scan() }),

@@ -73,6 +73,14 @@ final class Clip2 {
 
     func toggleTyping() { typing ? stop() : start() }
 
+    /// Gõ lại từ đầu bản đầy đủ (⇧⌘X thì gõ tiếp từ chỗ đã dừng)
+    func restart() {
+        if typing { stop() }
+        guard !full.isEmpty else { start(); return }
+        text = full
+        start()
+    }
+
     func start() {
         guard !typing else { return }
         if text.isEmpty, !full.isEmpty { text = full }
@@ -183,7 +191,7 @@ final class Clip2Submenu: NSMenu, NSMenuDelegate {
     private let typeItem: NSMenuItem
 
     init() {
-        typeItem = NSMenuItem(title: "Bật chế độ gõ từ Clipboard 2", action: #selector(Clip2Submenu.toggle), keyEquivalent: "")
+        typeItem = NSMenuItem(title: "Bật / tắt gõ (tiếp từ chỗ dừng)", action: #selector(Clip2Submenu.toggle), keyEquivalent: "")
         super.init(title: "Clipboard 2")
         delegate = self
         previewItem.isEnabled = false
@@ -192,6 +200,8 @@ final class Clip2Submenu: NSMenu, NSMenuDelegate {
         let c = addItem(withTitle: "Chép chữ đang bôi đen", action: #selector(copySel), keyEquivalent: "")
         c.target = self; Shortcuts.tag(c, "clip2copy")
         typeItem.target = self; addItem(typeItem); Shortcuts.tag(typeItem, "clip2type")
+        let r = addItem(withTitle: "Gõ lại từ đầu", action: #selector(restartAll), keyEquivalent: "")
+        r.target = self; Shortcuts.tag(r, "clip2restart")
         addItem(withTitle: "Xoá Clipboard 2", action: #selector(clearAll), keyEquivalent: "").target = self
     }
     required init(coder: NSCoder) { fatalError() }
@@ -203,6 +213,7 @@ final class Clip2Submenu: NSMenu, NSMenuDelegate {
     @objc private func copySel() { Clip2.shared.copySelection() }
     @objc private func toggle() { Clip2.shared.toggleTyping() }
     @objc private func clearAll() { Clip2.shared.clear() }
+    @objc private func restartAll() { Clip2.shared.restart() }
 }
 
 // MARK: - Các lần bấm
