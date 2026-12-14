@@ -48,7 +48,7 @@ let guideItems: [GuideItem] = [
                       ("Lưu lại", "Tắt máy / mở lại app vẫn còn")])),
     .init(id: "clip2type", group: "Phím tắt", title: "Clipboard 2: gõ ra", symbol: "keyboard",
           detail: "Bật chế độ gõ: bấm phím nào cũng gõ ra lần lượt từng ký tự đã lưu trong Clipboard 2, như đang tự gõ.",
-          tips: tips([("{key}", "Bật / tắt chế độ gõ. Đang bật thì thanh menu hiện cụm đang gõ, vd (chúng), và nhãn cam đầu màn hình đếm số lần bấm còn lại"),
+          tips: tips([("{key}", "Bật / tắt chế độ gõ, không hiện thông báo. Đang bật thì thanh menu hiện cụm đang gõ, vd (chúng),"),
                       ("`", "Tắt chế độ gõ, bàn phím gõ lại như thường. Phần chưa gõ giữ lại, lần sau bật tiếp từ đó"),
                       ("Gõ hết", "Tự tắt, Clipboard 2 nạp lại nguyên bản để gõ lại từ đầu"),
                       ("Tách dấu", "Bật sẵn, như gõ Telex: chữ cái trước, rồi mỗi dấu một lần bấm ở cuối chữ theo thứ tự đ → mũ (â ê ô) → trăng (ă) → móc (ơ ư) → dấu thanh. CHÚNG = 6 lần, những = n h u n g + móc + ngã = 7 lần, được = 7 lần"),

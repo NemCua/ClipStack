@@ -41,7 +41,6 @@ final class Clip2 {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var savedInput: TISInputSource?
-    private let badge = Clip2Badge()
 
     // MARK: chép
 
@@ -54,7 +53,6 @@ final class Clip2 {
                 HUD.shared.show("Chưa bôi đen chữ nào để chép vào Clipboard 2"); return
             }
             self.full = s; self.text = s
-            HUD.shared.show("Đã chép vào Clipboard 2 · \(s.count) ký tự")
             appLog("clip2: chép \(s.count) ký tự")
         }
     }
@@ -106,7 +104,6 @@ final class Clip2 {
         if !CFEqual(cur, abc) { savedInput = cur; TISSelectInputSource(abc) }
         typing = true
         showWord()
-        badge.show(left: steps.count)
         appLog("clip2: bật gõ, \(chars.count) ký tự, \(steps.count) lần bấm")
     }
 
@@ -119,14 +116,7 @@ final class Clip2 {
         tap = nil; source = nil
         shownWord = nil; onWord?(nil)
         if let s = savedInput { TISSelectInputSource(s); savedInput = nil }
-        badge.hide()
-        if finished {
-            text = full
-            HUD.shared.show("Đã gõ hết Clipboard 2 · nhấn \(Shortcuts.label("clip2type")) để gõ lại từ đầu", for: 2.5)
-        } else {
-            text = String(chars[pos...])
-            HUD.shared.show("Đã tắt · Clipboard 2 còn \(chars.count - pos) ký tự", for: 1.8)
-        }
+        text = finished ? full : String(chars[pos...])
         appLog("clip2: tắt gõ, còn \(text.count) ký tự")
     }
 
@@ -160,9 +150,7 @@ final class Clip2 {
         }
         guard idx < steps.count else { return nil }
         let st = steps[idx]; idx += 1
-        let left = steps.count - idx
-        if left == 0 { DispatchQueue.main.async { self.stop(finished: true) } }
-        else { DispatchQueue.main.async { self.badge.update(left: left) } }
+        if idx == steps.count { DispatchQueue.main.async { self.stop(finished: true) } }
         if idx % 25 == 0 { DispatchQueue.main.async { self.text = String(self.chars[self.pos...]) } }  // lỡ app tắt giữa chừng
         if st.back == 0 {
             // thay ký tự của phím vừa bấm bằng chữ kế tiếp đã lưu
@@ -186,57 +174,6 @@ final class Clip2 {
         post(kVK_ANSI_A, st.text)
         return nil
     }
-}
-
-// MARK: - Nhãn nổi khi đang gõ
-
-final class Clip2Badge {
-    private var panel: NSPanel?
-    private var host: NSHostingView<Label>?
-
-    struct Label: View {
-        var left: Int
-        var body: some View {
-            HStack(spacing: 10) {
-                Image(systemName: "keyboard.badge.ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.orange)
-                Text("Đang gõ từ Clipboard 2 · còn \(left) lần bấm").font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                Text("` để tắt").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Capsule().fill(Color.primary.opacity(0.1)))
-            }
-            .padding(.horizontal, 16).padding(.vertical, 9)
-            .background(VisualEffect())
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(Color.orange.opacity(0.6), lineWidth: 1.5))
-            .fixedSize()
-        }
-    }
-
-    func show(left: Int) {
-        if panel == nil {
-            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
-            p.level = .statusBar; p.ignoresMouseEvents = true
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-            let h = NSHostingView(rootView: Label(left: left))
-            p.contentView = h
-            panel = p; host = h
-        }
-        update(left: left)
-        panel?.orderFrontRegardless()
-    }
-
-    func update(left: Int) {
-        guard let p = panel, let h = host else { return }
-        h.rootView = Label(left: left)
-        let size = h.fittingSize
-        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
-        if let f = screen?.visibleFrame {
-            p.setFrame(NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height - 10, width: size.width, height: size.height), display: true)
-        }
-    }
-
-    func hide() { panel?.orderOut(nil) }
 }
 
 // MARK: - Menu 📋 → Clipboard 2
