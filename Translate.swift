@@ -144,16 +144,18 @@ final class CardPanel: NSPanel {
 // MARK: - Lấy chữ đang bôi đen
 
 enum Selection {
-    /// Giả lập ⌘C để lấy chữ đang bôi đen ở app bất kỳ, rồi trả lại clipboard như cũ
+    /// Lấy chữ đang bôi đen ở app bất kỳ:
+    /// 1) đọc thẳng qua Trợ năng (không đụng clipboard), 2) không được thì giả lập ⌘C rồi trả clipboard như cũ
     static func grab(_ done: @escaping (String?) -> Void) {
+        if let s = axSelectedText() { done(s); return }
         let pb = NSPasteboard.general
         let old = pb.string(forType: .string)
         let before = pb.changeCount
-        ClipStore.ignoreUntil = Date().addingTimeInterval(1.5)
-        // đợi người dùng nhả phím tắt một chút cho ⌘C không bị lẫn phím ⌃⌥
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            sendKey(kVK_ANSI_C, flags: .maskCommand)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        ClipStore.ignoreUntil = Date().addingTimeInterval(2.5)
+        // Đợi nhả ⇧ / ⌥ / ⌃ của phím tắt: còn giữ thì ⌘C giả lập sẽ thành ⇧⌘C… và app không chép
+        afterModifiersUp {
+            postCmdC()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 guard pb.changeCount != before, let s = pb.string(forType: .string),
                       !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { done(nil); return }
                 if let old {
@@ -162,6 +164,36 @@ enum Selection {
                 }
                 done(s)
             }
+        }
+    }
+
+    /// Chữ đang bôi đen trong ô đang gõ (app chuẩn của macOS, phần lớn app khác)
+    static func axSelectedText() -> String? {
+        guard AXIsProcessTrusted() else { return nil }
+        let sys = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(sys, 0.3)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(sys, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let f = focused, CFGetTypeID(f) == AXUIElementGetTypeID() else { return nil }
+        var sel: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(f as! AXUIElement, kAXSelectedTextAttribute as CFString, &sel) == .success,
+              let s = sel as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return s
+    }
+
+    private static func afterModifiersUp(_ go: @escaping () -> Void, tries: Int = 0) {
+        let held = CGEventSource.flagsState(.combinedSessionState).intersection([.maskShift, .maskAlternate, .maskControl, .maskCommand])
+        if held.isEmpty || tries >= 60 { go(); return }       // tối đa ~1,2 giây
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { afterModifiersUp(go, tries: tries + 1) }
+    }
+
+    /// ⌘C với nguồn riêng: không bị trộn phím đang giữ trên bàn phím
+    private static func postCmdC() {
+        let src = CGEventSource(stateID: .privateState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: down)
+            e?.flags = .maskCommand
+            e?.post(tap: .cghidEventTap)
         }
     }
 }
