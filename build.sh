@@ -386,6 +386,9 @@ if [[ $KEEP_FSX == 0 ]]; then
   cp -R "$FHOST" ~/Applications/
   $LSREG -f "$INST_FHOST"
   pluginkit -a "$INST_FHOST/Contents/PlugIns/ClipStackFinder.appex" 2>/dev/null || true
+  # tắt rồi bật lại để Finder bỏ tiến trình cũ, chạy bản vừa build (tự tắt tiến trình thì Finder không mở lại)
+  pluginkit -e ignore -i local.clipstack.fs.menu 2>/dev/null || true
+  sleep 1
   pluginkit -e use -i local.clipstack.fs.menu 2>/dev/null || true
   pluginkit -e ignore -i local.clipstack.finder 2>/dev/null || true   # bản cũ nằm trong ClipStack.app
 else
