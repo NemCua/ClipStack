@@ -17,6 +17,32 @@ final class FinderSync: FIFinderSync {
         }
     }
 
+    /// Biểu tượng loại file cỡ menu (16 pt, 1x + 2x), vẽ một lần rồi dùng lại.
+    /// Biểu tượng gốc của macOS chứa 32 bản vẽ tới 2048 px: gửi 12 cái sang Finder mỗi lần chuột phải
+    /// là ~430 MB và hơn 1 giây, nên menu hiện rất chậm. Bản thu nhỏ chỉ ~6 KB một cái.
+    private static var iconCache: [String: NSImage] = [:]
+    static func smallIcon(_ ext: String) -> NSImage? {
+        if let i = iconCache[ext] { return i }
+        guard let t = UTType(filenameExtension: ext) else { return nil }
+        let src = NSWorkspace.shared.icon(for: t)
+        let side: CGFloat = 16
+        let img = NSImage(size: NSSize(width: side, height: side))
+        for scale in [1, 2] {
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(side) * scale, pixelsHigh: Int(side) * scale,
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+            rep.size = img.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSGraphicsContext.current?.imageInterpolation = .high
+            src.draw(in: NSRect(origin: .zero, size: img.size))
+            NSGraphicsContext.restoreGraphicsState()
+            img.addRepresentation(rep)
+        }
+        iconCache[ext] = img
+        return img
+    }
+
     private func watchVolumes() {
         let vols = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
         FIFinderSyncController.default().directoryURLs = Set([URL(fileURLWithPath: "/")] + vols)
@@ -41,11 +67,7 @@ final class FinderSync: FIFinderSync {
         for (i, k) in NewFileKind.all.enumerated() {
             let it = NSMenuItem(title: "\(k.name)  (.\(k.ext))", action: #selector(create(_:)), keyEquivalent: "")
             it.tag = i
-            if let t = UTType(filenameExtension: k.ext) {
-                let img = NSWorkspace.shared.icon(for: t)
-                img.size = NSSize(width: 16, height: 16)
-                it.image = img
-            }
+            it.image = Self.smallIcon(k.ext)
             sub.addItem(it)
         }
         top.submenu = sub
